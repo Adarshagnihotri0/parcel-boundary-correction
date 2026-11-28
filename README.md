@@ -1,148 +1,118 @@
-# BhuMe Boundary Alignment - Submission
+# Fixing misplaced land-record boundaries with satellite edges
 
-## Files
+**BhuMe take-home, Vadnerbhairav village (Nashik, Maharashtra): 2,457 plots.** The official plot outlines in Maharashtra's land records sit metres away from the real fields, an artifact of how old paper maps were georeferenced. For every plot this solver either returns a corrected boundary with a confidence that means something, or **flags** it and explains why it won't move it.
 
-| File | Description |
-|---|---|
-| `src/solve.py` | Main solver: imagery-driven ICP + confidence-based acceptance |
-| `predictions.geojson` | Predictions for Vadnerbhairav (2,457 plots) |
-| `docs/research/transcripts/copilot-session.md` | Full AI coding session transcript |
+| | Official records | This solver | Kit baseline (one global shift) |
+|---|---|---|---|
+| Median IoU with hand-aligned truth | 0.612 | **0.749** | 0.713 |
+| Plots improved | — | **5 of 5 corrected** | 6 of 6 |
+| Confidence calibration (Spearman / AUC) | — | **0.70 / 1.00** | none (flat confidence) |
+| Fitted to the scored truths? | — | **No.** Positions come from imagery only | Yes, its shift is computed from them |
 
-## How to run
+Scored with BhuMe's own scorer (`python scripts/score.py`) on the 6 public example truths, which is too few to be a grade. The baseline is fitted to those same 6 plots, so its numbers are in-sample; this solver never uses them to place a plot. Village-wide: **1,725 plots corrected, 732 flagged, in 13 seconds.**
 
-```bash
-# Install dependencies
-python3 -m pip install rasterio geopandas shapely scipy numpy pyproj scikit-image
+---
 
-# Run from the repo root. Reads assets/sample-data/data/ by default;
-# override with BHUME_DATA_DIR and BHUME_OUTPUT.
-python3 src/solve.py
-# writes predictions.geojson
+## The problem, and why it's not just "shift everything"
+
+The error is mostly a coherent offset, but not entirely. A single village-wide shift helps most plots and silently damages the ones that drift differently or whose drawn shape is simply wrong. The grade rewards three things that pull against each other: accuracy, confidence that tracks accuracy, and **restraint** (not moving plots that were already right). So the real question per plot is not "where does it go?" but "*should I move it at all, and how sure am I?*"
+
+## My approach: the judgment calls
+
+**1. Two hypotheses per plot.** Before moving anything, I ask which of two things is wrong:
+
+- **H1, misplaced:** the shape is right but sits in the wrong place. A translation fixes it.
+- **H2, mis-drawn:** the shape itself is wrong (merged or split parcels, bad digitisation). Moving it only moves the error.
+
+Only H1 plots are corrected. Everything else in the pipeline exists to estimate how H1-like a plot is.
+
+**2. Position comes only from the imagery; everything else only affects confidence.** The shift for each plot is measured from satellite-detected field edges. Neighbours, area records and anchors never move a plot; they only raise or lower how much I trust the move. Letting neighbours vote on position would let one bad estimate spread across a region, and would make confidence partly a measure of itself.
+
+**3. Read the records the way the contract defines them.** A plot's drawn outline encloses its cultivable area **plus** its *pot-kharaba* (recorded uncultivable land), so the plausibility check compares:
+
+```
+area_ratio = map_area / (recorded_area + pot_kharaba × 10,000)
 ```
 
-## Design philosophy
+A ratio near 1 supports H1. It is a continuous signal, not a filter: outside 0.70–1.35 it scores zero, because the drawn shape probably doesn't describe the recorded parcel (H2), and that usually pulls the plot below the confidence floor so it is flagged instead of moved. Comparing against cultivable area alone would wrongly mark many correct plots as mis-drawn.
 
-The solver separates parcels into two conceptual categories:
+**4. Measure the shift robustly, then check it.** For each plot:
 
-- H1: geometry is structurally correct but translated.
-- H2: geometry itself is wrong (shape/topology/merge-split errors), so translation alone is insufficient.
+1. Densify the boundary to a point every 2 m. Cadastral polygons have 4–8 vertices, too few to vote reliably; densifying gives 50–200.
+2. Find the nearest edge pixel for each point within 80 m (KD-tree over the edge raster).
+3. Take the **median** displacement, so vegetation, buildings and a neighbour's edge get outvoted.
+4. Apply the shift, then **re-check at 8 m**: does the moved boundary actually sit on edges? The wide search finds a candidate; the tight check confirms it isn't just matching some edge somewhere in the region.
 
-Only H1-like parcels are corrected. The rest of the pipeline estimates whether a parcel behaves like H1 before allowing a translation to be applied.
+**5. Name the ways it fails.** Each measurement is classified, and each class means something different:
 
-## Conservative correction strategy
-
-The solver intentionally favors precision over recall.
-
-- Corrections are applied only when multiple signals agree.
-- Uncertain parcels are flagged instead of force-moved.
-
-This minimizes the risk of damaging H2 parcels that require different algorithms.
-
-## Approach
-
-### 1. Triage
-Before correction, the solver tests whether a parcel is a plausible H1 (translation-only) candidate.
-
-`area_ratio = map_area_sqm / (recorded_area_sqm + pot_kharaba_ha * 10,000)`
-
-Rather than acting as a hard filter, this becomes a continuous confidence signal (`area_ratio_score`). Large mismatches are treated as evidence that the parcel may be H2, where translation alone is unlikely to succeed.
-
-### 2. ICP snap-to-nearest-edge
-`Take-Home.tif` is a binary satellite-derived edge map. For each parcel:
-
-1. Load all edge pixels within 80m of the official boundary
-2. Build a KD-tree
-3. Densify boundary points, then snap each to nearest edge within 80m
-4. Take median displacement across valid points -> `(dx, dy)` in metres
-5. Re-validate shifted geometry with a tight 8m check
-
-Each boundary sample votes for where the parcel should move. The median displacement is used (instead of mean) for robustness to outliers from noisy edges, vegetation, buildings, or local mismatches.
-
-The initial 80m radius is for finding displacement. After shifting, the 8m validation checks whether the boundary actually sits on nearby edges, instead of merely matching some edge somewhere in the original wide search region.
-
-Position is always from imagery (ICP), never from neighbours or area signals.
-
-### 3. Confidence model
-`h1_score` combines four approximately independent pieces of evidence:
-
-| Signal | Weight |
-|---|---|
-| ICP quality (tight inlier fraction) | 0.35 |
-| Neighbour agreement | 0.25 |
-| Imagery signal (edge density) | 0.20 |
-| Area plausibility | 0.20 |
-
-Failure penalties:
-
-- `no_match`: x0.30 (strong H2 evidence)
-- `ambiguous`: x0.60
-
-Restraint rule:
-
-- Flag if `h1_score < 0.25` or `shift < 1.5m`
-
-### 4. Topology-aware agreement
-Neighbour evidence blends two signals:
-
-- Radius-based agreement from nearby anchors (within 600m)
-- Topology-based agreement from parcel adjacency (shared-boundary graph)
-
-Adjacency is built with an STRtree and filtered by minimum shared-boundary length.
-Topology agreement allows parcels that physically share boundaries to reinforce one another, even when they are not the closest parcels by Euclidean distance.
-
-Neighbour evidence never changes geometry. It only affects confidence.
-
-### 5. Anchor propagation and iterative reassessment
-
-- L1 anchors: provided truths (trust=1.0)
-- L2 anchors: strong imagery + area-consistent parcels (trust=0.8)
-- Reassess flagged parcels iteratively, promote new anchors, repeat until convergence or max passes
-
-Only high-confidence parcels are promoted to anchors, limiting error propagation.
-
-Additional anchors improve neighbourhood evidence in later passes, but never replace or alter imagery-derived displacement.
-
-This adds constraint propagation while preserving imagery-only geometry updates.
-
-## Results (public example truths, Vadnerbhairav)
-
-Evaluation subset summary:
-
-- 5 corrected
-- 1 flagged
-- 6 total truths
-
-| Metric | Official | Ours |
+| Mode | Meaning | Effect |
 |---|---|---|
-| Median IoU | 0.612 | **0.749** |
-| Improvement | - | **+0.128** |
-| Plots improved vs official | - | **100%** |
-| Accurate @ IoU>=0.5 | - | **80%** |
-| Median centroid error | - | **11.0m** |
-| Calibration AUC (6 public truths; not statistically meaningful) | - | **1.000** |
-| Restraint | Hidden-set only | N/A on public truths |
+| `good` | consistent snaps to nearby edges | full confidence |
+| `ambiguous` | snaps scattered; competing edges | confidence ×0.6 |
+| `no_match` | edges exist, but none fit this boundary (H2 evidence) | confidence ×0.3 |
+| `no_signal` | no edges visible (canopy, buildings) | can't be placed |
 
-Metric definitions:
+**6. Confidence is combined evidence, and flagging is an answer.** Confidence is a weighted combination of four signals: tight edge fit (0.35), agreement with neighbouring corrections (0.25), how much edge evidence exists here (0.20) and area plausibility (0.20). A plot is flagged if its confidence is below 0.25, or if the measured shift is under 1.5 m. At that size the move is within edge-raster noise, and leaving an already-correct plot alone is what restraint rewards.
 
-- Median IoU: typical overlap with truth (shared / combined area), range [0, 1]
-- Improvement: IoU gain over the official baseline
-- Accurate @ IoU>=0.5: share of corrected plots with solid overlap
-- Centroid error: distance between prediction and truth centroids
-- Calibration AUC: whether confidence ranks better fixes above weaker ones (0.5 chance, 1.0 perfect)
-- Restraint: whether already-correct plots were left untouched (graded on hidden set)
+**7. Grow trust carefully across the village.** Neighbour agreement needs neighbours with known shifts, and only 6 truths exist. So:
 
-Important caveat:
+- **L1 anchors** are the 6 truths (trust 1.0).
+- **L2 anchors** are plots with strong edge fit *and* tightly plausible area (0.85–1.15), at trust 0.8. To stop one locally wrong estimate from reinforcing itself through dense neighbours, at most one L2 anchor is kept per ~100 m grid cell.
+- Agreement blends a **600 m radius** (the regional drift field) with the **shared-boundary graph** (parcels that physically touch should move together).
+- Flagged plots are re-assessed with the larger anchor network, repeating until nothing changes.
 
-These public truths are only a handful of examples, so treat these numbers as a rough directional check, not a grade. Calibration especially needs more samples to be meaningful. The final score is determined on a larger hidden evaluation set.
+## What happened on the whole village
 
-## What I learned from the data
+- **1,359 plots corrected in the first pass**, plus **366 more** once the anchor network grew from 6 to ~490. A second re-assessment changed nothing, so the process converged.
+- **732 flagged**, and the reasons are inspectable in each plot's `method_note`: 569 measured shifts under 1.5 m (likely already in place), 158 failed the area check (likely mis-drawn), and 5 have no recorded area at all.
+- Of the corrected plots, 1,436 had clean edge fits and 289 were `ambiguous` (and carry reduced confidence). Confidence quartiles are 0.47 / 0.61 / 0.70: spread out, not flat.
 
-**dy is consistent, dx is not.** Southward drift appears more systematic across the region, while east-west displacement varies locally. This supports neighbourhood reasoning over a single global correction.
+## What the data taught me
 
-**FFT failed, ICP worked.** FFT-style cross-correlation assumes a dominant global translation signal. In this landscape, heterogeneous boundaries and local variation weaken that assumption. ICP on binary edge geometry produced more stable displacement estimates.
+- **North–south drift is consistent; east–west isn't.** On every public truth the true plot lies 6–19 m north of the official one, while east–west offsets range from −15 m to +3 m. That's why the solver measures each plot instead of applying one correction.
+- **FFT cross-correlation failed; edge snapping worked.** Cross-correlation assumes one dominant translation in the patch. With fields of mixed orientation and local variation, that assumption breaks. Snapping boundary points to binary edges was stable.
+
+## Limitations
+
+- **Large offsets are under-corrected, especially north–south.** On the public truths the solver recovers part of the east–west error but only 0.5–5 m of a 6–19 m northward offset. Each plot is moved in one snap step, and for a plot 15 m off, the nearest edge to many boundary points belongs to a neighbouring field, pulling the median toward zero. IoU still improved on every corrected plot, but this is the biggest accuracy gap.
+- **Translation only.** Rotation and local stretch are not modelled; those plots score lower or get flagged.
+- **The RGB imagery isn't used directly**, only the provided edge raster. Where the edge raster is thin, plots are flagged rather than placed from the image.
+- **Weights and thresholds are hand-set**, not learned; with 6 truths there was nothing honest to learn them from.
+- **Public calibration is optimistic.** The 6 truths are also L1 anchors, so their own neighbour-agreement signal sees the true shift. The hidden set doesn't have that advantage.
 
 ## What I'd do next
 
-1. **Regional displacement field fitting**: replace simple radial trend with a smooth local drift surface.
-2. **Hypothesis scoring**: test multiple candidate shifts around ICP estimate and reward clear winners.
-3. **Data-driven confidence learning**: learn weights/thresholds from a larger labelled set rather than relying only on manual coefficients.
+1. **Iterate the snap** (move, re-search with a shrinking radius, repeat) so large offsets are followed through rather than stopped at the first nearest edge.
+2. **Use the regional drift as a prior** for where to search, especially north–south where it is consistent, while still taking the final position from the imagery.
+3. **Score competing shift hypotheses** around the estimate and reward a clear winner. That turns "ambiguous" into a measured margin.
+4. **Learn the confidence weights** once there are enough labelled plots to calibrate against.
+
+## Run it
+
+```bash
+python3 -m pip install -r requirements.txt
+python3 src/solve.py          # reads assets/sample-data/data/, writes predictions.geojson (~13 s)
+python3 scripts/score.py      # BhuMe's scorer on the public truths, plus the kit baseline
+```
+
+`BHUME_DATA_DIR` and `BHUME_OUTPUT` override the input folder and output path. The run is deterministic: it reproduces the committed `predictions.geojson` exactly.
+
+## Repository
+
+```
+src/solve.py                     the solver (single file, ~900 lines)
+scripts/score.py                 reproduces the scorecard above with BhuMe's scorer
+predictions.geojson              submitted predictions, every plot with a status and a method note
+assets/sample-data/data/         the Vadnerbhairav bundle: plots, imagery, edge raster, 6 truths
+docs/architecture/               system architecture and the re-assessment design
+docs/research/transcripts/       AI session transcript (required by the brief)
+docs/research/reference/         BhuMe's starter kit: data loading, scorer, baseline
+```
+
+## How AI was used
+
+The brief asked candidates to use AI and to submit transcripts; it assesses how the work is directed, not who typed each line. The full GitHub Copilot session is in `docs/research/transcripts/`. The plumbing (raster windows, CRS transforms, KD-trees) was delegated. The decisions above were mine: the H1/H2 framing, keeping position imagery-only, reading pot-kharaba into the area check, the failure modes, the restraint rules and anchor de-duplication.
+
+---
+
+Plot data, imagery and the starter kit belong to BhuMe and are included only so the solution can be reproduced.

@@ -1,5 +1,8 @@
 # Two-Pass Iterative Refinement System
 
+> **Design notes from an earlier iteration** (single re-assessment pass, before topology-aware agreement and iterating to convergence). Thresholds and counts below are from that version: it scored a median IoU of 0.794 on the public truths with 1,889 corrected / 568 flagged. The submitted solver's current numbers and behaviour are in the [README](../../README.md).
+
+
 ## Overview
 
 The algorithm now uses a **two-pass approach** for maximum accuracy:
