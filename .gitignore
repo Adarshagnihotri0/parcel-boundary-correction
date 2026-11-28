@@ -28,3 +28,5 @@ htmlcov/
 *.pem
 *_key.json
 credentials.*
+__pycache__/
+*.pyc

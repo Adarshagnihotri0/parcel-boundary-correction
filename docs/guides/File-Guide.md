@@ -56,7 +56,7 @@
 
 ### Run the Algorithm
 ```bash
-cd /Users/adarshagnihotri/land
+cd <path-to-project>
 python3 solve.py
 ```
 Output: `predictions.geojson` (updates in place)

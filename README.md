@@ -4,9 +4,9 @@
 
 | File | Description |
 |---|---|
-| `solve.py` | Main solver: imagery-driven ICP + confidence-based acceptance |
+| `src/solve.py` | Main solver: imagery-driven ICP + confidence-based acceptance |
 | `predictions.geojson` | Predictions for Vadnerbhairav (2,457 plots) |
-| `transcripts/copilot-session.md` | Full AI coding session transcript |
+| `docs/research/transcripts/copilot-session.md` | Full AI coding session transcript |
 
 ## How to run
 
@@ -14,8 +14,9 @@
 # Install dependencies
 python3 -m pip install rasterio geopandas shapely scipy numpy pyproj scikit-image
 
-# Run (paths are configured at the top of solve.py)
-python3 solve.py
+# Run from the repo root. Reads assets/sample-data/data/ by default;
+# override with BHUME_DATA_DIR and BHUME_OUTPUT.
+python3 src/solve.py
 # writes predictions.geojson
 ```
 

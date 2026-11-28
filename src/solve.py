@@ -23,6 +23,7 @@ Key Design Decisions:
 from __future__ import annotations
 
 import json
+import os
 import math
 import warnings
 from pathlib import Path
@@ -47,12 +48,13 @@ warnings.filterwarnings("ignore")
 # ════════════════════════════════════════════════════════════════════════════════════
 
 # File paths (data/ folder structure)
-DATA_DIR = Path("/Users/adarshagnihotri/land")
+# Override with BHUME_DATA_DIR; defaults to the bundled sample data
+DATA_DIR = Path(os.environ.get("BHUME_DATA_DIR", Path(__file__).resolve().parent.parent / "assets" / "sample-data"))
 INPUT_GEOJSON = DATA_DIR / "data" / "BhuMe Boundary Input.geojson"
 TRUTHS_GEOJSON = DATA_DIR / "data" / "BhuMe Boundary Truths.geojson"
 IMAGERY_TIF = DATA_DIR / "data" / "BhuMe Boundary Imagery.tif"
 BOUNDARY_TIF = DATA_DIR / "data" / "BhuMe Boundary Take-Home.tif"
-OUTPUT_GEOJSON = DATA_DIR / "predictions.geojson"
+OUTPUT_GEOJSON = Path(os.environ.get("BHUME_OUTPUT", Path(__file__).resolve().parent.parent / "predictions.geojson"))
 
 # ICP search radius (metres)
 PAD_M = 80.0

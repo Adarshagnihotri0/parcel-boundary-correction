@@ -175,7 +175,7 @@ Results: 0 upgraded (flagged plots genuinely lack sufficient signals; see TWO_PA
 ## Running the Solver
 
 ```bash
-cd /Users/adarshagnihotri/land
+cd <path-to-project>
 python3 solve.py
 ```
 
