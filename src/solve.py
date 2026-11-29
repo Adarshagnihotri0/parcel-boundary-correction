@@ -23,22 +23,22 @@ Key Design Decisions:
 from __future__ import annotations
 
 import json
-import os
 import math
+import os
 import warnings
 from pathlib import Path
 
 import numpy as np
 import rasterio
 import rasterio.features
-import rasterio.windows
 import rasterio.transform
+import rasterio.windows
 from pyproj import Transformer
-from shapely.geometry import shape, mapping
+from scipy.spatial import cKDTree
 from shapely.affinity import translate
+from shapely.geometry import mapping, shape
 from shapely.ops import transform as shp_transform
 from shapely.strtree import STRtree
-from scipy.spatial import cKDTree
 
 warnings.filterwarnings("ignore")
 
@@ -104,41 +104,6 @@ MIN_SHARED_BOUNDARY_M = 0.5
 
 
 # ════════════════════════════════════════════════════════════════════════════════════
-# Coordinate Transformation Helpers
-# ════════════════════════════════════════════════════════════════════════════════════
-
-def make_transformer(src_crs: str, dst_crs: str) -> Transformer:
-    """Create a coordinate system transformer."""
-    return Transformer.from_crs(src_crs, dst_crs, always_xy=True)
-
-
-def to_image_crs(geom_4326, img_crs: str):
-    """Transform geometry from WGS84 (lon/lat) to image CRS."""
-    tf = make_transformer("EPSG:4326", img_crs)
-    return shp_transform(lambda xs, ys, z=None: tf.transform(xs, ys), geom_4326)
-
-
-def get_centroid_lonlat(geom_4326):
-    """Get centroid as (lon, lat)."""
-    c = geom_4326.centroid
-    return c.x, c.y
-
-
-def haversine_metres(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
-    """Distance between two points in metres."""
-    dlat = (lat2 - lat1) * 111320
-    dlon = (lon2 - lon1) * 111320 * math.cos(math.radians((lat1 + lat2) / 2))
-    return math.sqrt(dlat**2 + dlon**2)
-
-
-def apply_shift_metres_to_lonlat(geom_4326, dx_m: float, dy_m: float, ref_lat: float):
-    """Apply a shift in metres to a geometry in lon/lat coordinates."""
-    dlon = dx_m / (111320 * math.cos(math.radians(ref_lat)))
-    dlat = dy_m / 111320
-    return translate(geom_4326, dlon, dlat)
-
-
-# ════════════════════════════════════════════════════════════════════════════════════
 # Raster Operations
 # ════════════════════════════════════════════════════════════════════════════════════
 
@@ -150,7 +115,7 @@ def clip(val: float, lo: float, hi: float) -> float:
 def read_raster_patch(raster_src, geom_img_crs, pad_m: float):
     """
     Read a raster patch around a geometry with padding.
-    
+
     Returns:
         (array, window_transform) or (None, None) if patch too small
     """
@@ -162,11 +127,11 @@ def read_raster_patch(raster_src, geom_img_crs, pad_m: float):
 
     window = rasterio.windows.from_bounds(left, bottom, right, top, raster_src.transform)
     window = window.round_offsets().round_lengths()
-    
+
     # Ensure minimum viable size
     if window.width < 10 or window.height < 10:
         return None, None
-    
+
     data = raster_src.read(window=window)
     window_transform = raster_src.window_transform(window)
     return data, window_transform
@@ -175,20 +140,20 @@ def read_raster_patch(raster_src, geom_img_crs, pad_m: float):
 def extract_edge_pixels(edge_data: np.ndarray, window_transform) -> tuple:
     """
     Extract all edge pixels (value==255) and build KD-tree for fast lookup.
-    
+
     Returns:
         (edge_coords, kd_tree, edge_count) or (None, None, 0) if no edges
     """
     rows, cols = np.where(edge_data == 255)
     edge_count = int(len(rows))
-    
+
     if len(rows) == 0:
         return None, None, 0
-    
+
     # Convert pixel coordinates to geospatial coordinates
     xs, ys = rasterio.transform.xy(window_transform, rows, cols)
     coords = np.column_stack([xs, ys])
-    
+
     return coords, cKDTree(coords), edge_count
 
 
@@ -254,15 +219,15 @@ def _densify_geom(geom_img_crs, spacing_m: float = 2.0) -> np.ndarray:
 def _icp_shift(geom_img_crs, edge_kd, edge_coords, max_dist_m, res_m):
     """
     Snap each boundary vertex to nearest edge pixel.
-    
+
     For each vertex:
       1. Query KD-tree for nearest edge within max_dist_m
       2. Compute displacement to that edge
       3. Take median displacement across valid vertices
-    
+
     Returns:
         (dx_m, dy_m, inlier_fraction, failure_mode, displacement_std)
-        
+
     failure_mode:
       'no_signal'  — Edge map empty in this region (heavy canopy/buildings)
       'no_match'   — Edges exist but boundary aligns with none (H2 evidence)
@@ -310,10 +275,10 @@ def _icp_shift(geom_img_crs, edge_kd, edge_coords, max_dist_m, res_m):
 def compute_area_ratio_score(map_area: float, rec_area: float, pot_kharaba_ha: float) -> float:
     """
     Compute plausibility that map geometry matches recorded extent.
-    
+
     Challenge spec: full parcel = recorded_area + pot_kharaba_area
     So area_ratio = map_area / (recorded_area + pot_kharaba_ha * 10000)
-    
+
     Returns continuous score in [0, 1]:
       1.0     — Plausible H1 (0.90–1.10)
       0.3–0.9 — Suspicious zone (0.70–1.35)
@@ -360,7 +325,7 @@ def _zscore_agreement(dx_m, dy_m, query_lon, query_lat,
     """
     trusts = anchor_trusts if anchor_trusts is not None else [1.0] * len(anchor_lons)
     nearby_dx, nearby_dy, nearby_w = [], [], []
-    for alon, alat, adx, ady, atr in zip(anchor_lons, anchor_lats, anchor_dxs, anchor_dys, trusts):
+    for alon, alat, adx, ady, atr in zip(anchor_lons, anchor_lats, anchor_dxs, anchor_dys, trusts, strict=True):
         if _dist_m(query_lon, query_lat, alon, alat) <= radius_m:
             nearby_dx.append(adx)
             nearby_dy.append(ady)
@@ -483,11 +448,11 @@ def compute_h1_score(icp_quality: float, agreement: float, imagery_signal: float
       • agreement (25%)   — Does shift match neighbourhood drift?
       • imagery_signal (20%) — Is there usable edge data in this region?
       • area_ratio (20%)  — Does map size match record extent?
-    
+
     Penalties for failure modes:
       • no_match  ×0.30  — Boundary aligns with no edges (H2)
       • ambiguous ×0.60  — Multiple competing edges (uncertain)
-    
+
     Position is ALWAYS from imagery. These signals affect confidence only.
     """
     h1_score = (
@@ -510,34 +475,34 @@ def compute_h1_score(icp_quality: float, agreement: float, imagery_signal: float
 # Re-assessment Helper (for second pass)
 # ════════════════════════════════════════════════════════════════════════════════════
 
-def reassess_plot(pn, geom, props, img_crs, edge_src, 
+def reassess_plot(pn, geom, props, img_crs, edge_src,
                   anchor_lons, anchor_lats, anchor_dxs, anchor_dys, anchor_trusts,
                   adjacency, anchor_by_plot):
     """
     Re-evaluate a single plot using current anchor pool.
-    
+
     Returns: (h1_score, dx_m, dy_m, inlier_frac, failure_mode, can_upgrade)
     can_upgrade = True if h1_score >= REASSESSMENT_THRESHOLD
     """
     map_area = props.get("map_area_sqm") or 0
     rec_area = props.get("recorded_area_sqm") or 0
     pot_kh = props.get("pot_kharaba_ha") or 0
-    
+
     geom_img = _to_img_crs(geom, img_crs)
     clon, clat = geom.centroid.x, geom.centroid.y
-    
+
     try:
         edge_data, edge_win_tf = read_raster_patch(edge_src, geom_img, PAD_M)
         if edge_data is None:
             return 0.0, 0.0, 0.0, 0.0, 'no_signal', False
-        
+
         edge_data = edge_data[0]
         edge_coords, edge_kd, edge_count = extract_edge_pixels(edge_data, edge_win_tf)
-        
+
         dx_m, dy_m, inlier_frac, failure_mode, disp_std = _icp_shift(
             geom_img, edge_kd, edge_coords, max_dist_m=PAD_M, res_m=edge_src.res[0]
         )
-        
+
         # Post-shift tight validation
         if failure_mode in ('good', 'ambiguous') and (abs(dx_m) + abs(dy_m)) > 0:
             shifted_geom_4326 = _apply_shift_lonlat(geom, dx_m, dy_m, clat)
@@ -546,7 +511,7 @@ def reassess_plot(pn, geom, props, img_crs, edge_src,
                 shifted_geom_img, edge_kd, edge_coords, max_dist_m=TIGHT_RADIUS_M, res_m=edge_src.res[0]
             )
             inlier_frac = tight_inlier
-        
+
         imagery_signal = min(1.0, edge_count / 80.0)
         area_ratio_score = compute_area_ratio_score(map_area, rec_area, pot_kh)
         radial_agreement = _zscore_agreement(
@@ -558,15 +523,15 @@ def reassess_plot(pn, geom, props, img_crs, edge_src,
             (1.0 - TOPOLOGY_AGREEMENT_WEIGHT) * radial_agreement
             + TOPOLOGY_AGREEMENT_WEIGHT * topo_agreement
         )
-        
+
         icp_quality = inlier_frac if failure_mode != 'no_signal' else 0.0
         h1_score = compute_h1_score(icp_quality, agreement, imagery_signal, area_ratio_score, failure_mode)
-        
+
         # Check if passes reassessment threshold
         can_upgrade = h1_score >= REASSESSMENT_THRESHOLD
-        
+
         return h1_score, dx_m, dy_m, inlier_frac, failure_mode, can_upgrade
-    
+
     except Exception:
         return 0.0, 0.0, 0.0, 0.0, 'no_signal', False
 
@@ -577,14 +542,13 @@ def reassess_plot(pn, geom, props, img_crs, edge_src,
 
 def main():
     """Load data, process all plots, output predictions."""
-    
+
     print("Loading data...")
     with open(INPUT_GEOJSON) as f:
         inputs = json.load(f)
     with open(TRUTHS_GEOJSON) as f:
         truths = json.load(f)
 
-    truth_idx = {str(feat["properties"]["plot_number"]): feat for feat in truths["features"]}
     input_by_pn = {
         str(feat["properties"]["plot_number"]): feat
         for feat in inputs["features"]
@@ -748,7 +712,9 @@ def main():
             "plot_number": pn,
             "status": "corrected",
             "confidence": round(h1_score, 3),
-            "method_note": f"icp dx={dx_m:.1f}m dy={dy_m:.1f}m inlier={inlier_frac:.2f} mode={failure_mode} h1={h1_score:.2f}",
+            "method_note": (
+                f"icp dx={dx_m:.1f}m dy={dy_m:.1f}m inlier={inlier_frac:.2f} mode={failure_mode} h1={h1_score:.2f}"
+            ),
             "geometry": mapping(new_geom),
         })
 
@@ -877,12 +843,12 @@ def main():
         if upgraded_this_pass == 0 and added_anchors == 0:
             print(f"  convergence reached at pass {pass_idx}")
             break
-    
+
     # Update counts
     corrected = [r for r in results if r["status"] == "corrected"]
     flagged = [r for r in results if r["status"] == "flagged"]
     print(f"\nTotal upgraded during iterative reassessment: {total_upgraded}")
-    print(f"\nFinal counts after iterative passes:")
+    print("\nFinal counts after iterative passes:")
     print(f"  corrected: {len(corrected)}")
     print(f"  flagged:   {len(flagged)}")
     if corrected:

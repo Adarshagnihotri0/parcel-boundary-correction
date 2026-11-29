@@ -95,12 +95,23 @@ python3 src/solve.py          # reads assets/sample-data/data/, writes predictio
 python3 scripts/score.py      # BhuMe's scorer on the public truths, plus the kit baseline
 ```
 
-`BHUME_DATA_DIR` and `BHUME_OUTPUT` override the input folder and output path. The run is deterministic: it reproduces the committed `predictions.geojson` exactly.
+`BHUME_DATA_DIR` and `BHUME_OUTPUT` override the input folder and output path. Re-running reproduces the committed `predictions.geojson`: every plot gets the same status and the scorecard is identical. Coordinates can differ in the last floating-point digit (well under a millimetre).
+
+## Tests
+
+```bash
+python3 -m pip install pytest ruff
+ruff check .
+pytest -q                     # unit tests for the signals, then the full solver scored with BhuMe's scorer
+```
+
+The end-to-end test runs the solver on the bundled village and fails if the scorecard moves (median IoU 0.749, Spearman 0.70), so a change that quietly makes the corrections worse can't pass. CI runs both on every push.
 
 ## Repository
 
 ```
-src/solve.py                     the solver (single file, ~900 lines)
+src/solve.py                     the solver (single file, ~870 lines)
+tests/                           unit tests and the end-to-end scorecard regression
 scripts/score.py                 reproduces the scorecard above with BhuMe's scorer
 predictions.geojson              submitted predictions, every plot with a status and a method note
 assets/sample-data/data/         the Vadnerbhairav bundle: plots, imagery, edge raster, 6 truths
