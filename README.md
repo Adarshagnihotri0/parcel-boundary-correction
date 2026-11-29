@@ -19,6 +19,8 @@ The error is mostly a coherent offset, but not entirely. A single village-wide s
 
 ## My approach: the judgment calls
 
+<p align="center"><img src="docs/images/approach.svg" alt="Per plot: measure the shift from imagery only (densify every 2 m, nearest edge within 80 m, median, re-check at 8 m), name the failure mode (good, ambiguous, no_match, no_signal), combine evidence into confidence (edge fit 0.35, neighbour agreement 0.25, edge evidence 0.20, area plausibility 0.20), then correct it if confidence is at least 0.25 and the shift at least 1.5 m, otherwise flag it. L1 and L2 anchors feed neighbour agreement; flagged plots are re-assessed until nothing changes." width="100%"></p>
+
 **1. Two hypotheses per plot.** Before moving anything, I ask which of two things is wrong:
 
 - **H1, misplaced:** the shape is right but sits in the wrong place. A translation fixes it.

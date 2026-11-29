@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" width="1240" height="640" role="img" aria-labelledby="t d">
+  <title id="t">One decision per plot: move it, or leave it and say so</title>
+  <desc id="d">For each plot the shift is measured only from imagery: densify the boundary every 2 m, snap each point to the nearest edge within 80 m, take the median, re-check at 8 m. The measurement is classified as good, ambiguous, no_match or no_signal. Confidence combines tight edge fit 0.35, neighbour agreement 0.25, edge evidence 0.20 and area plausibility 0.20. Plots with confidence at least 0.25 and a shift of at least 1.5 m are corrected; the rest are flagged and left in place. Neighbour agreement comes from L1 anchors (6 truths) and L2 anchors (strong fit and plausible area, one per 100 m cell), over a 600 m radius and shared boundaries; flagged plots are re-assessed until nothing changes.</desc>
+  <defs>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0969da"/></marker>
+    <marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1a7f37"/></marker>
+    <marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9a6700"/></marker>
+  </defs>
+  <style>
+    .t{font:700 22px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1f2328}
+    .h{font:600 16px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1f2328}
+    .hs{font:600 14px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1f2328}
+    .s{font:400 13px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#59636e}
+    .xs{font:400 12px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#59636e}
+    .m{font:500 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1f2328}
+    .z{font:600 12px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#59636e;letter-spacing:.06em}
+    .l{font:600 12.5px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#0969da}
+    .lg{font:600 12.5px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#1a7f37}
+    .ly{font:600 12.5px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#9a6700}
+    .lk{font:600 12px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#59636e}
+  </style>
+  <rect x="1" y="1" width="1238" height="638" rx="18" fill="#fff" stroke="#d1d9e0"/>
+  <text x="40" y="52" class="t">One decision per plot: move it, or leave it and say so</text>
+  <text x="40" y="78" class="s">Position comes only from the imagery. Everything else changes confidence, never position.</text>
+
+  <!-- 1 measure -->
+  <text x="40" y="120" class="z">1 · MEASURE THE SHIFT</text>
+  <rect x="40" y="134" width="250" height="236" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <!-- boundary illustration -->
+  <polygon points="70,170 150,160 160,215 78,226" fill="none" stroke="#afb8c1" stroke-width="2" stroke-dasharray="5 4"/>
+  <polygon points="104,186 184,176 194,231 112,242" fill="#ddf4ff" fill-opacity=".5" stroke="#0969da" stroke-width="2"/>
+  <line x1="110" y1="193" x2="141" y2="208" stroke="#0969da" stroke-width="1.6" marker-end="url(#b)"/>
+  <text x="206" y="190" class="xs">official</text>
+  <text x="206" y="206" class="xs" style="fill:#0969da">moved</text>
+  <text x="56" y="268" class="s">densify to a point every 2 m</text>
+  <text x="56" y="288" class="s">nearest edge within 80 m</text>
+  <text x="56" y="308" class="s"><tspan style="font-weight:600;fill:#1f2328">median</tspan> displacement</text>
+  <text x="56" y="328" class="s">re-check the fit at 8 m</text>
+  <text x="56" y="354" class="lk">KD-tree over the edge raster</text>
+
+  <line x1="290" y1="252" x2="326" y2="252" stroke="#59636e" stroke-width="2" marker-end="url(#g)"/>
+
+  <!-- 2 failure mode -->
+  <text x="330" y="120" class="z">2 · NAME HOW IT CAN FAIL</text>
+  <rect x="330" y="134" width="250" height="236" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <rect x="348" y="152" width="214" height="44" rx="8" fill="#dafbe1" stroke="#aceebb"/>
+  <text x="362" y="171" class="m">good</text><text x="362" y="188" class="xs">consistent snaps · ×1.0</text>
+  <rect x="348" y="204" width="214" height="44" rx="8" fill="#fff8c5" stroke="#eac54f"/>
+  <text x="362" y="223" class="m">ambiguous</text><text x="362" y="240" class="xs">competing edges · ×0.6</text>
+  <rect x="348" y="256" width="214" height="44" rx="8" fill="#ffebe9" stroke="#ffcecb"/>
+  <text x="362" y="275" class="m">no_match</text><text x="362" y="292" class="xs">edges, none fit (H2) · ×0.3</text>
+  <rect x="348" y="308" width="214" height="44" rx="8" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <text x="362" y="327" class="m">no_signal</text><text x="362" y="344" class="xs">canopy, buildings: can't be placed</text>
+
+  <line x1="580" y1="252" x2="616" y2="252" stroke="#59636e" stroke-width="2" marker-end="url(#g)"/>
+
+  <!-- 3 confidence -->
+  <text x="620" y="120" class="z">3 · COMBINE THE EVIDENCE</text>
+  <rect x="620" y="134" width="280" height="236" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <text x="638" y="162" class="hs">Confidence</text>
+  <text x="638" y="190" class="s">tight edge fit</text><text x="882" y="190" text-anchor="end" class="m">0.35</text>
+  <rect x="638" y="198" width="244" height="8" rx="4" fill="#eff2f5"/><rect x="638" y="198" width="171" height="8" rx="4" fill="#0969da"/>
+  <text x="638" y="228" class="s">neighbour agreement</text><text x="882" y="228" text-anchor="end" class="m">0.25</text>
+  <rect x="638" y="236" width="244" height="8" rx="4" fill="#eff2f5"/><rect x="638" y="236" width="122" height="8" rx="4" fill="#0969da"/>
+  <text x="638" y="266" class="s">edge evidence here</text><text x="882" y="266" text-anchor="end" class="m">0.20</text>
+  <rect x="638" y="274" width="244" height="8" rx="4" fill="#eff2f5"/><rect x="638" y="274" width="98" height="8" rx="4" fill="#0969da"/>
+  <text x="638" y="304" class="s">area plausibility</text><text x="882" y="304" text-anchor="end" class="m">0.20</text>
+  <rect x="638" y="312" width="244" height="8" rx="4" fill="#eff2f5"/><rect x="638" y="312" width="98" height="8" rx="4" fill="#0969da"/>
+  <text x="638" y="350" class="m">map / (recorded + pot-kharaba)</text>
+
+  <line x1="900" y1="252" x2="936" y2="252" stroke="#59636e" stroke-width="2" marker-end="url(#g)"/>
+
+  <!-- 4 decide -->
+  <text x="940" y="120" class="z">4 · DECIDE</text>
+  <rect x="940" y="134" width="260" height="76" rx="12" fill="#fff" stroke="#59636e" stroke-width="1.5"/>
+  <text x="1070" y="162" text-anchor="middle" class="hs">confidence at least 0.25</text>
+  <text x="1070" y="182" text-anchor="middle" class="hs">and shift at least 1.5 m?</text>
+  <text x="1070" y="200" text-anchor="middle" class="xs">smaller moves are edge-raster noise</text>
+  <line x1="1010" y1="210" x2="1010" y2="250" stroke="#1a7f37" stroke-width="2" marker-end="url(#n)"/>
+  <text x="1018" y="236" class="lg">yes</text>
+  <line x1="1130" y1="210" x2="1130" y2="250" stroke="#9a6700" stroke-width="2" marker-end="url(#y)"/>
+  <text x="1138" y="236" class="ly">no</text>
+  <rect x="940" y="254" width="124" height="116" rx="12" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="1002" y="284" text-anchor="middle" class="hs">Corrected</text>
+  <text x="1002" y="306" text-anchor="middle" class="xs">moved, with its</text>
+  <text x="1002" y="322" text-anchor="middle" class="xs">confidence</text>
+  <text x="1002" y="352" text-anchor="middle" class="h" style="fill:#1a7f37">1,725</text>
+  <rect x="1076" y="254" width="124" height="116" rx="12" fill="#fff8c5" stroke="#9a6700"/>
+  <text x="1138" y="284" text-anchor="middle" class="hs">Flagged</text>
+  <text x="1138" y="306" text-anchor="middle" class="xs">left in place,</text>
+  <text x="1138" y="322" text-anchor="middle" class="xs">for a person</text>
+  <text x="1138" y="352" text-anchor="middle" class="h" style="fill:#9a6700">732</text>
+
+  <!-- anchors -->
+  <line x1="40" y1="404" x2="1200" y2="404" stroke="#d1d9e0" stroke-dasharray="2 6"/>
+  <text x="40" y="436" class="z">TRUST GROWS ACROSS THE VILLAGE · FEEDS "NEIGHBOUR AGREEMENT"</text>
+
+  <rect x="40" y="452" width="230" height="140" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <text x="58" y="480" class="hs">L1 anchors</text><text x="252" y="480" text-anchor="end" class="m">trust 1.0</text>
+  <text x="58" y="504" class="s">the 6 known truths</text>
+  <text x="58" y="548" class="s">they build trust only;</text>
+  <text x="58" y="566" class="s">they never place a plot</text>
+
+  <rect x="290" y="452" width="290" height="140" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <text x="308" y="480" class="hs">L2 anchors</text><text x="562" y="480" text-anchor="end" class="m">trust 0.8</text>
+  <text x="308" y="504" class="s">strong edge fit and area ratio</text>
+  <text x="308" y="522" class="s">0.85–1.15</text>
+  <text x="308" y="548" class="s">at most one per ~100 m cell, so</text>
+  <text x="308" y="566" class="s">one wrong estimate can't echo</text>
+
+  <line x1="580" y1="522" x2="616" y2="522" stroke="#59636e" stroke-width="2" marker-end="url(#g)"/>
+  <line x1="270" y1="500" x2="286" y2="500" stroke="#59636e" stroke-width="2"/>
+
+  <rect x="620" y="452" width="280" height="140" rx="12" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="638" y="480" class="hs">Neighbour agreement</text>
+  <text x="638" y="504" class="s">600 m radius: the regional drift</text>
+  <text x="638" y="522" class="s">shared boundaries: touching</text>
+  <text x="638" y="540" class="s">parcels move together</text>
+  <text x="638" y="572" class="l">→ confidence, never position</text>
+
+  <path d="M760 452 L 760 410" fill="none" stroke="#0969da" stroke-width="2" stroke-dasharray="6 5"/>
+  <path d="M760 410 L 760 374" fill="none" stroke="#0969da" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#b)"/>
+
+  <rect x="940" y="452" width="260" height="140" rx="12" fill="#fff" stroke="#d1d9e0"/>
+  <text x="958" y="480" class="hs">Re-assess flagged plots</text>
+  <text x="958" y="504" class="s">with the larger anchor network,</text>
+  <text x="958" y="522" class="s">repeating until nothing changes</text>
+  <path d="M1138 370 C 1138 420, 1070 420, 1070 448" fill="none" stroke="#9a6700" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#y)"/>
+  <path d="M990 452 L 990 374" fill="none" stroke="#1a7f37" stroke-width="2" marker-end="url(#n)"/>
+  <text x="912" y="428" class="lg">upgraded</text>
+</svg>
